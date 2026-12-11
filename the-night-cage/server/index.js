@@ -76,6 +76,7 @@ function serializeRoom(room) {
     hostId: room.hostId,
     config: room.config,
     started: Boolean(room.gameState),
+    canUndo: Boolean(room.gameState && room.history && room.history.length > 0),
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
@@ -152,6 +153,7 @@ wss.on('connection', (ws) => {
           }
         ],
         gameState: null,
+        history: [],
         lastActivity: Date.now()
       };
 
@@ -261,12 +263,7 @@ wss.on('connection', (ws) => {
         currentRoom.config.prisonerCount = 5;
       }
       currentRoom.gameState = createInitialGameState(currentRoom.config, activePlayers);
-      currentRoom.chat.push({
-        id: generateId(),
-        time: Date.now(),
-        system: true,
-        text: 'The darkness closes in. The game has begun.'
-      });
+      currentRoom.history = [];
       broadcastRoom(currentRoom, { type: 'game_started' });
       return;
     }
@@ -278,6 +275,7 @@ wss.on('connection', (ws) => {
         return;
       }
       currentRoom.gameState = null;
+      currentRoom.history = [];
       // Promote waiting spectators up to 5 players
       let activeCount = currentRoom.players.filter((p) => !p.isSpectator).length;
       for (const pl of currentRoom.players) {
@@ -296,12 +294,36 @@ wss.on('connection', (ws) => {
         sendJson(ws, { type: 'error', message: 'No active game.' });
         return;
       }
+      const snapshot = structuredClone(currentRoom.gameState);
       const res = applyAction(currentRoom.gameState, currentPlayer.id, msg.action || {});
       if (!res.ok) {
         sendJson(ws, { type: 'error', message: res.error });
         return;
       }
+      currentRoom.history.push(snapshot);
+      if (currentRoom.history.length > 30) currentRoom.history.shift();
       broadcastRoom(currentRoom, { type: 'action_applied', actionType: msg.action?.type });
+      return;
+    }
+
+    // UNDO LAST ACTION (Any active player in cooperative play)
+    if (msg.type === 'undo_action') {
+      if (currentPlayer.isSpectator) {
+        sendJson(ws, { type: 'error', message: 'Spectators cannot undo moves.' });
+        return;
+      }
+      if (!currentRoom.gameState || !currentRoom.history || currentRoom.history.length === 0) {
+        sendJson(ws, { type: 'error', message: 'Nothing to undo.' });
+        return;
+      }
+      currentRoom.gameState = currentRoom.history.pop();
+      currentRoom.gameState.log.push({
+        id: currentRoom.gameState.logSeq++,
+        time: Date.now(),
+        type: 'warning',
+        text: `${currentPlayer.name} undid the last action.`
+      });
+      broadcastRoom(currentRoom, { type: 'action_undone' });
       return;
     }
 

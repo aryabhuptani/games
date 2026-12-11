@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Board, getRotatedDirgeCellsClient } from './Board.jsx';
 import { TileSVG, PrisonerCandleSVG } from './TileArt.jsx';
 import { soundEngine } from '../utils/sound.js';
+import { getTileTooltip } from '../utils/tileInfo.js';
 
 const BASE_EXITS = {
   start: [0, 1],
@@ -56,6 +57,7 @@ export function GameTable({
   youId,
   pings,
   onAction,
+  onUndo,
   onPingCell,
   onSendChat,
   onReturnLobby,
@@ -65,6 +67,7 @@ export function GameTable({
 }) {
   const gs = room.gameState;
   const isHost = room.hostId === youId;
+  const isSpectator = Boolean(room.players.find((p) => p.id === youId)?.isSpectator);
   const activePrisoner = gs.prisoners[gs.actingPrisonerId];
   const canAct =
     room.players.filter((p) => !p.isSpectator).length <= 1 ||
@@ -72,12 +75,13 @@ export function GameTable({
 
   const [selectedCell, setSelectedCell] = useState(null);
   const [hoverCell, setHoverCell] = useState(null);
+  const [hoveredInfoTile, setHoveredInfoTile] = useState(null);
   const [previewRot, setPreviewRot] = useState(0);
   const [pingMode, setPingMode] = useState(false);
   const [muted, setMuted] = useState(soundEngine.muted);
   const [rightTab, setRightTab] = useState('chronicle'); // 'chronicle' | 'discard'
   const [chatText, setChatText] = useState('');
-  const logEndRef = useRef(null);
+  const railBodyRef = useRef(null);
 
   // Reset selection & snap to a valid rotation when subphase / pending tile changes
   const pendingKey = `${gs.phase}_${gs.subphase}_${gs.turnIndex}_${gs.pending?.tile?.id || ''}_${gs.pending?.drawnTile?.id || ''}_${gs.pending?.chosenSpace?.row ?? ''}`;
@@ -106,9 +110,11 @@ export function GameTable({
     }
   }, [pendingKey]);
 
-  // Auto-scroll chronicle
+  // Auto-scroll chronicle strictly inside its container (never scrolls the window)
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (rightTab === 'chronicle' && railBodyRef.current) {
+      railBodyRef.current.scrollTop = railBodyRef.current.scrollHeight;
+    }
   }, [gs.log.length, room.chat.length, rightTab]);
 
   // Helper to cycle valid rotations
@@ -143,10 +149,17 @@ export function GameTable({
     }
   };
 
-  // Keyboard shortcut: R to rotate, Enter to confirm selected placement
+  // Keyboard shortcuts: R to rotate, Enter to confirm, Ctrl/Cmd+Z to Undo
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
+        if (room.canUndo && !isSpectator && onUndo) {
+          e.preventDefault();
+          onUndo();
+        }
+        return;
+      }
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         handleRotate();
@@ -470,6 +483,15 @@ export function GameTable({
 
         <div className="topbar-controls">
           <button
+            id="undo-action-btn"
+            className="btn btn-sm"
+            onClick={onUndo}
+            disabled={!room.canUndo || isSpectator}
+            title="Undo last action (Ctrl+Z)"
+          >
+            ↺ Undo
+          </button>
+          <button
             className={`btn btn-sm ${pingMode ? 'btn-primary' : 'btn-ghost'}`}
             onClick={() => setPingMode((v) => !v)}
             title="Click cells to signal teammates (or right-click anytime)"
@@ -581,16 +603,34 @@ export function GameTable({
         <main className="board-stage">
           <div className="action-strip">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 220 }}>
-              {drawnPreviewTile && (
-                <div className="drawn-tray">
-                  <div className="drawn-preview-box">
-                    <TileSVG tile={drawnPreviewTile} rotOverride={previewRot} />
+              {drawnPreviewTile && (() => {
+                const dInfo = getTileTooltip(drawnPreviewTile);
+                return (
+                  <div className="drawn-tray has-inline-tooltip">
+                    <div className="drawn-preview-box">
+                      <TileSVG tile={drawnPreviewTile} rotOverride={previewRot} />
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--wax-bright)', fontWeight: 600 }}>
+                      {prettyTileName(drawnPreviewTile.type)}
+                    </div>
+                    {dInfo && (
+                      <div className="inline-tile-tooltip" role="tooltip">
+                        <div className="tile-tooltip-head">
+                          <span className="tile-tooltip-title">{dInfo.title}</span>
+                        </div>
+                        {dInfo.tags.length > 0 && (
+                          <div className="tile-tooltip-tags">
+                            {dInfo.tags.map((tg) => (
+                              <span key={tg.text} className={`tt-tag ${tg.kind}`}>{tg.text}</span>
+                            ))}
+                          </div>
+                        )}
+                        <p className="tile-tooltip-desc">{dInfo.desc}</p>
+                      </div>
+                    )}
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--wax-bright)', fontWeight: 600 }}>
-                    {prettyTileName(drawnPreviewTile.type)}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
               <div>
                 <div id="turn-banner-main" className="action-prompt-text">{banner.main}</div>
                 {banner.sub && <div className="action-prompt-sub">{banner.sub}</div>}
@@ -704,13 +744,12 @@ export function GameTable({
 
           {rightTab === 'chronicle' ? (
             <>
-              <div className="rail-body">
+              <div ref={railBodyRef} className="rail-body" id="chronicle-scroll-box">
                 {mergedChronicle.map((entry) => (
                   <div key={entry.id} className={`log-entry ${entry.type || ''}`}>
                     {entry.text}
                   </div>
                 ))}
-                <div ref={logEndRef} />
               </div>
               <form className="chat-form" onSubmit={handleChatSubmit}>
                 <input
@@ -727,17 +766,29 @@ export function GameTable({
           ) : (
             <div className="rail-body">
               <div style={{ fontSize: '0.76rem', color: 'var(--ink-ash)', marginBottom: 4 }}>
-                Discarded / lost tiles sorted by type (tracks remaining Gates, Keys, and Monsters).
+                Hover any tile or monster to inspect its rules.
               </div>
               <div className="ledger-grid">
                 {ledgerItems.map((item) => {
                   const lost = gs.discardCounts[item.key] || 0;
                   const isCrit = item.criticalAt !== undefined && lost >= item.criticalAt;
+                  const sampleTile = {
+                    id: `led_${item.key}`,
+                    type: item.key,
+                    hasKey: true,
+                    crumbling: item.key === 'straight' || item.key === 'key',
+                    facing: 0
+                  };
                   return (
-                    <div key={item.key} className="ledger-row">
+                    <div
+                      key={item.key}
+                      className={`ledger-row ${hoveredInfoTile?.type === item.key ? 'is-hovered' : ''}`}
+                      onMouseEnter={() => setHoveredInfoTile(sampleTile)}
+                      onMouseLeave={() => setHoveredInfoTile(null)}
+                    >
                       <div className="ledger-left">
                         <div className="ledger-thumb">
-                          <TileSVG tile={{ id: `led_${item.key}`, type: item.key, hasKey: true, facing: 0 }} />
+                          <TileSVG tile={sampleTile} />
                         </div>
                         <span>{item.label}</span>
                       </div>
@@ -748,6 +799,26 @@ export function GameTable({
                   );
                 })}
               </div>
+
+              {hoveredInfoTile && (() => {
+                const lInfo = getTileTooltip(hoveredInfoTile);
+                if (!lInfo) return null;
+                return (
+                  <div className="ledger-inspector">
+                    <div className="tile-tooltip-head">
+                      <span className="tile-tooltip-title">{lInfo.title}</span>
+                    </div>
+                    {lInfo.tags.length > 0 && (
+                      <div className="tile-tooltip-tags">
+                        {lInfo.tags.map((tg) => (
+                          <span key={tg.text} className={`tt-tag ${tg.kind}`}>{tg.text}</span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="tile-tooltip-desc">{lInfo.desc}</p>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </aside>

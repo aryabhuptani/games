@@ -134,6 +134,7 @@ export function createP2PTransport(callbacks) {
     hostId: room.hostId,
     config: room.config,
     started: Boolean(room.gameState),
+    canUndo: Boolean(room.gameState && room.history && room.history.length > 0),
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
@@ -206,12 +207,7 @@ export function createP2PTransport(callbacks) {
       if (activePlayers.length === 0) return replyError('Need at least 1 player.');
       if (activePlayers.length === 5) room.config.prisonerCount = 5;
       room.gameState = createInitialGameState(room.config, activePlayers);
-      room.chat.push({
-        id: randomId(),
-        time: Date.now(),
-        system: true,
-        text: 'The darkness closes in. The game has begun.'
-      });
+      room.history = [];
       broadcastHostState({ type: 'game_started' });
       return;
     }
@@ -219,6 +215,7 @@ export function createP2PTransport(callbacks) {
     if (msg.type === 'return_to_lobby') {
       if (room.hostId !== senderId) return replyError('Only the host can return to lobby.');
       room.gameState = null;
+      room.history = [];
       let activeCount = room.players.filter((p) => !p.isSpectator).length;
       for (const pl of room.players) {
         if (pl.isSpectator && pl.connected && activeCount < 5) {
@@ -232,9 +229,28 @@ export function createP2PTransport(callbacks) {
 
     if (msg.type === 'game_action') {
       if (!room.gameState) return replyError('No active game.');
+      const snapshot = structuredClone(room.gameState);
       const res = applyAction(room.gameState, senderId, msg.action || {});
       if (!res.ok) return replyError(res.error);
+      room.history.push(snapshot);
+      if (room.history.length > 30) room.history.shift();
       broadcastHostState({ type: 'action_applied', actionType: msg.action?.type });
+      return;
+    }
+
+    if (msg.type === 'undo_action') {
+      if (sender.isSpectator) return replyError('Spectators cannot undo moves.');
+      if (!room.gameState || !room.history || room.history.length === 0) {
+        return replyError('Nothing to undo.');
+      }
+      room.gameState = room.history.pop();
+      room.gameState.log.push({
+        id: room.gameState.logSeq++,
+        time: Date.now(),
+        type: 'warning',
+        text: `${sender.name} undid the last action.`
+      });
+      broadcastHostState({ type: 'action_undone' });
       return;
     }
 
@@ -372,7 +388,8 @@ export function createP2PTransport(callbacks) {
           text: `${cleanName} lit a lantern and opened room ${code}.`
         }
       ],
-      gameState: null
+      gameState: null,
+      history: []
     };
 
     // Open room immediately for instant UI responsiveness, then register P2P ID

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { TileSVG, PrisonerCandleSVG } from './TileArt.jsx';
+import { getTileTooltip } from '../utils/tileInfo.js';
 
 const DIRGE_BASE = [
   [0, 1], [0, 2],
@@ -341,6 +342,61 @@ export function Board({
             );
           })
         )}
+
+        {/* Non-blocking on-hover tooltip for occupied tiles & monsters */}
+        {(() => {
+          if (!hoverCell) return null;
+          const hoveredTile = board[hoverCell.row]?.[hoverCell.col];
+          if (!hoveredTile) return null;
+          const info = getTileTooltip(hoveredTile, {
+            inDanger: dangerSet.has(`${hoverCell.row},${hoverCell.col}`)
+          });
+          if (!info) return null;
+
+          // Position smartly so tooltip stays inside board bounds
+          const placeBelow = hoverCell.row <= 1;
+          const alignLeft = hoverCell.col <= 1;
+          const alignRight = hoverCell.col >= boardSize - 2;
+          const topPct = ((hoverCell.row + (placeBelow ? 1 : 0)) / boardSize) * 100;
+          const leftPct = alignLeft
+            ? (hoverCell.col / boardSize) * 100
+            : alignRight
+              ? ((hoverCell.col + 1) / boardSize) * 100
+              : ((hoverCell.col + 0.5) / boardSize) * 100;
+
+          const transformX = alignLeft ? '0%' : alignRight ? '-100%' : '-50%';
+          const transformY = placeBelow ? '8px' : 'calc(-100% - 8px)';
+
+          return (
+            <div
+              className="tile-tooltip"
+              style={{
+                top: `${topPct}%`,
+                left: `${leftPct}%`,
+                transform: `translate(${transformX}, ${transformY})`
+              }}
+              role="tooltip"
+            >
+              <div className="tile-tooltip-head">
+                <span className="tile-tooltip-title">{info.title}</span>
+                <span className="tile-tooltip-coord">
+                  {String.fromCharCode(65 + hoverCell.col)}{hoverCell.row + 1}
+                </span>
+              </div>
+              {info.tags.length > 0 && (
+                <div className="tile-tooltip-tags">
+                  {info.tags.map((tg) => (
+                    <span key={tg.text} className={`tt-tag ${tg.kind}`}>{tg.text}</span>
+                  ))}
+                </div>
+              )}
+              <p className="tile-tooltip-desc">{info.desc}</p>
+              {info.inDanger && (
+                <div className="tile-tooltip-danger">⚠ In Monster Line of Sight</div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

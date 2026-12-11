@@ -176,8 +176,10 @@ export default function App() {
     };
   }, []);
 
+  const inGame = Boolean(room && room.started && room.gameState);
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${inGame ? 'in-game' : ''}`}>
       {!room ? (
         <HomeScreen
           initialRoomCode={initialRoomCode}
@@ -202,6 +204,7 @@ export default function App() {
           youId={youId}
           pings={pings}
           onAction={(action) => sendMsg({ type: 'game_action', action })}
+          onUndo={() => sendMsg({ type: 'undo_action' })}
           onPingCell={(row, col) => sendMsg({ type: 'ping_cell', row, col })}
           onSendChat={(text) => sendMsg({ type: 'chat', text })}
           onReturnLobby={() => sendMsg({ type: 'return_to_lobby' })}
