@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: the-night-cage
+    runtime: node
+    rootDir: the-night-cage
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production

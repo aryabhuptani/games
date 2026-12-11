@@ -1,0 +1,55 @@
+name: Deploy Games to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build & test The Night Cage
+        working-directory: the-night-cage
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/the-night-cage/
+        run: |
+          npm ci || npm install
+          npm test
+          npm run build
+
+      - name: Assemble GitHub Pages site
+        run: |
+          mkdir -p _site/the-night-cage
+          cp index.html _site/index.html
+          cp -r the-night-cage/dist/* _site/the-night-cage/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

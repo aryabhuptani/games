@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tabletop &amp; Co-op Games</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:ital,wght@0,400;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(ellipse 70% 50% at 50% 28%, rgba(44, 31, 18, 0.34) 0%, #0a0908 68%, #050506 100%);
+      color: #e9e2d4;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 56px 24px 64px;
+    }
+    header { text-align: center; max-width: 620px; margin-bottom: 44px; }
+    h1 {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: clamp(1.9rem, 4vw, 2.7rem);
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #f0e8da;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-style: italic;
+      font-size: 1.2rem;
+      color: #b5a997;
+    }
+    .grid {
+      width: 100%;
+      max-width: 880px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 22px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-decoration: none;
+      color: inherit;
+      background: linear-gradient(180deg, rgba(24, 21, 18, 0.94) 0%, rgba(13, 12, 11, 0.98) 100%);
+      border: 1px solid rgba(226, 206, 174, 0.16);
+      border-radius: 10px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+      transition: transform 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(232, 168, 72, 0.55);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.84), 0 0 28px rgba(226, 162, 70, 0.12);
+    }
+    .card-top { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+    .emblem {
+      width: 52px; height: 52px; border-radius: 8px;
+      background: rgba(226, 162, 70, 0.08);
+      border: 1px solid rgba(226, 162, 70, 0.28);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .card-title {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: 1.18rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #f7cf7c;
+    }
+    .card-meta { font-size: 0.78rem; color: #8c8172; margin-top: 4px; }
+    .card-desc { font-size: 0.9rem; color: #c3b8a6; line-height: 1.55; margin-bottom: 20px; }
+    .play-cta {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 10px 16px; border-radius: 5px;
+      background: linear-gradient(180deg, #cf8c32 0%, #9b5d19 100%);
+      border: 1px solid rgba(247, 207, 124, 0.52);
+      color: #120c05; font-weight: 600; font-size: 0.86rem; letter-spacing: 0.04em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Games</h1>
+    <p class="subtitle">Online multiplayer tabletop &amp; cooperative board games</p>
+  </header>
+
+  <main class="grid">
+    <a class="card" href="./the-night-cage/">
+      <div>
+        <div class="card-top">
+          <div class="emblem" aria-hidden="true">
+            <svg viewBox="0 0 40 52" width="28" height="36">
+              <path d="M20,3 C26,11 27,18 20,23 C13,18 14,11 20,3 Z" fill="#f5c05e" />
+              <path d="M20,10 C22.5,14 23,18 20,21 C17,18 17.5,14 20,10 Z" fill="#fff6de" />
+              <rect x="13" y="25" width="14" height="24" rx="2" fill="#dfd6c5" />
+            </svg>
+          </div>
+          <div>
+            <div class="card-title">The Night Cage</div>
+            <div class="card-meta">1–5 Players · Co-op Horror · Room Codes</div>
+          </div>
+        </div>
+        <p class="card-desc">
+          Explore a pitch-black wrap-around labyrinth by flickering candlelight. Collect keys, evade Wax Eaters and optional Advanced &amp; Boss monsters, and escape together before your light dies.
+        </p>
+      </div>
+      <span class="play-cta">Enter The Night Cage →</span>
+    </a>
+  </main>
+</body>
+</html>
