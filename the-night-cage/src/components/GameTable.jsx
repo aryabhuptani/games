@@ -117,7 +117,7 @@ export function GameTable({
     }
   }, [gs.log.length, room.chat.length, rightTab]);
 
-  // Helper to cycle valid rotations
+  // Helper to cycle valid rotations (freely before selecting a cell, or valid connecting rots once selected)
   const handleRotate = () => {
     if (!canAct) return;
     if (gs.subphase === 'place_start' || gs.subphase === 'place_dirge') {
@@ -125,11 +125,16 @@ export function GameTable({
       return;
     }
     if (gs.subphase === 'place_drawn' && gs.pending) {
-      const cell = selectedCell || hoverCell || gs.pending.validTargets[0];
-      const target = gs.pending.validTargets.find((t) => t.row === cell?.row && t.col === cell?.col);
-      const rots = getValidRots(gs.pending.tile.type, target?.requiredExit ?? null);
-      const idx = rots.indexOf(previewRot);
-      setPreviewRot(rots[(idx + 1) % rots.length]);
+      if (selectedCell) {
+        const target = gs.pending.validTargets.find((t) => t.row === selectedCell.row && t.col === selectedCell.col);
+        const rots = getValidRots(gs.pending.tile.type, target?.requiredExit ?? null);
+        const idx = rots.indexOf(previewRot);
+        setPreviewRot(rots[(idx + 1) % rots.length]);
+      } else {
+        // Pre-rotate freely before choosing which exit to place on!
+        const stepMod = gs.pending.tile.type === 'straight' ? 2 : 4;
+        setPreviewRot((r) => (r + 1) % stepMod);
+      }
       return;
     }
     if (gs.subphase === 'lights_out_move' && gs.pending) {
@@ -149,7 +154,7 @@ export function GameTable({
     }
   };
 
-  // Keyboard shortcuts: R to rotate, Enter to confirm, Ctrl/Cmd+Z to Undo
+  // Keyboard shortcuts: R to rotate, Space/Enter to place, Ctrl/Cmd+Z to Undo
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -163,8 +168,11 @@ export function GameTable({
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         handleRotate();
-      } else if (e.key === 'Enter') {
-        confirmSelectedPlacement();
+      } else if (e.key === ' ' || e.code === 'Space' || e.key === 'Enter') {
+        if (needsConfirmBtn) {
+          e.preventDefault();
+          confirmSelectedPlacement();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -217,7 +225,10 @@ export function GameTable({
         setPreviewRot(rots[(idx + 1) % rots.length]);
       } else {
         setSelectedCell({ row: r, col: c });
-        setPreviewRot(rots[0]);
+        // Keep the user's pre-rotated orientation if it legally connects to this exit!
+        if (!rots.includes(previewRot)) {
+          setPreviewRot(rots[0]);
+        }
       }
       return;
     }
@@ -309,13 +320,6 @@ export function GameTable({
     }
   };
 
-  const handleCellDoubleClick = (r, c) => {
-    if (!canAct) return;
-    if (selectedCell && selectedCell.row === r && selectedCell.col === c) {
-      confirmSelectedPlacement();
-    }
-  };
-
   // Merge game log and player chat into one chronological feed
   const mergedChronicle = useMemo(() => {
     const items = [
@@ -332,10 +336,10 @@ export function GameTable({
     return items.slice(-60);
   }, [gs.log, room.chat]);
 
-  // Candle height percentage
+  // True 0% -> 100% candle wax remaining percentage
   const stackPct = gs.initialStackSize > 0
-    ? Math.max(8, Math.round((gs.drawStackRemaining / gs.initialStackSize) * 100))
-    : 8;
+    ? Math.max(0, Math.min(100, (gs.drawStackRemaining / gs.initialStackSize) * 100))
+    : 0;
 
   // Keys currently held by prisoners
   const keysHeld = gs.prisoners.filter((p) => p.hasKey).length;
@@ -352,14 +356,16 @@ export function GameTable({
       case 'place_start':
         return {
           main: `${activePrisoner.name}: Place your Starting Candle`,
-          sub: selectedCell ? 'Press R (or click space) to rotate, then Confirm.' : 'Click any dark space on the board to begin.'
+          sub: selectedCell
+            ? 'Click tile or press R to rotate · Press Space to place.'
+            : 'Click any dark space to select (or press R first to pre-rotate).'
         };
       case 'place_drawn':
         return {
           main: `Illuminate with ${prettyTileName(gs.pending?.tile?.type)}`,
           sub: isSymmetricTile(gs.pending?.tile?.type)
             ? 'Click any highlighted open passage to place this tile.'
-            : 'Select an open passage, press R to orient, then Confirm.'
+            : 'Click tile or press R to rotate · Press Space to place.'
         };
       case 'choose_action':
         return {
@@ -371,20 +377,20 @@ export function GameTable({
       case 'lights_out_move':
         return {
           main: `Blind Step: Orient ${prettyTileName(gs.pending?.tile?.type)}`,
-          sub: 'Press R to rotate so it connects behind you, then Confirm.'
+          sub: 'Click tile or press R to rotate · Press Space to place.'
         };
       case 'fall_land':
         return {
           main: `${activePrisoner.name} is Falling!`,
           sub: gs.pending?.chosenSpace
-            ? `Orient ${prettyTileName(gs.pending.drawnTile?.type)} (R) and Confirm landing.`
+            ? `Click tile or press R to rotate ${prettyTileName(gs.pending.drawnTile?.type)} · Press Space to land.`
             : 'Select a highlighted open space along your Fall line to land.'
         };
       case 'scramble':
         return {
           main: `Scramble away from the Monster!`,
           sub: gs.pending?.chosenOption
-            ? `Orient ${prettyTileName(gs.pending.drawnTile?.type)} (R) and Confirm.`
+            ? `Click tile or press R to rotate ${prettyTileName(gs.pending.drawnTile?.type)} · Press Space to place.`
             : 'Click an adjacent tile or open space to scramble onto.'
         };
       case 'stay_monster_swap':
@@ -520,40 +526,8 @@ export function GameTable({
 
       {/* Main Three-Column Tabletop */}
       <div className="table-workspace">
-        {/* LEFT RAIL: Melting Candle Draw Stack & Prisoner Status Cards */}
+        {/* LEFT RAIL: Prisoners ABOVE the Burning Candle Pillar */}
         <aside className="left-rail">
-          <div className={`candle-stack-card ${gs.finalFlickers ? 'final-flickers' : ''}`}>
-            <div className="candle-meter-wrap" aria-hidden="true">
-              {!gs.finalFlickers ? (
-                <svg viewBox="0 0 18 24" className="candle-flame-tip">
-                  <path d="M9,2 C14,9 15,17 9,22 C3,17 4,9 9,2 Z" fill="#f5c05e" />
-                  <path d="M9,9 C11.5,13 12,17 9,20 C6,17 6.5,13 9,9 Z" fill="#fff8e3" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 18 24" className="candle-flame-tip">
-                  <path d="M9,12 C12,16 12,20 9,22 C6,20 6,16 9,12 Z" fill="#d94c3d" />
-                </svg>
-              )}
-              <div className="candle-wax-body" style={{ height: `${Math.round(stackPct * 0.56)}px` }} />
-            </div>
-
-            <div>
-              <div className="stack-meta-label">
-                {gs.finalFlickers ? 'FINAL FLICKERS' : 'Candlelight Left'}
-              </div>
-              <div id="draw-stack-count" className="stack-count-big">
-                {gs.drawStackRemaining}
-                <span style={{ fontSize: '0.82rem', color: 'var(--ink-ash)', fontWeight: 400 }}>
-                  {' '}/ {gs.initialStackSize}
-                </span>
-              </div>
-              <div className="stack-sub-meta">
-                <span>Keys: {keysHeld}/{gs.prisoners.length}</span>
-                {gs.config.bossDirge && <span>Omens: {gs.omensRevealed}/2</span>}
-              </div>
-            </div>
-          </div>
-
           <div className="field-label" style={{ marginBottom: -4 }}>Prisoners</div>
           <div className="prisoner-list">
             {gs.prisoners.map((pr) => {
@@ -597,6 +571,81 @@ export function GameTable({
               );
             })}
           </div>
+
+          {/* Tall Melting Candle Bar that burns smoothly from 100% down to 0% */}
+          <div className={`candle-pillar-card ${gs.finalFlickers ? 'final-flickers' : ''}`}>
+            <div className="candle-pillar-header">
+              <div>
+                <div className="stack-meta-label">
+                  {gs.finalFlickers ? 'FINAL FLICKERS' : 'Candlelight Left'}
+                </div>
+                <div id="draw-stack-count" className="stack-count-big">
+                  {gs.drawStackRemaining}
+                  <span style={{ fontSize: '0.82rem', color: 'var(--ink-ash)', fontWeight: 400 }}>
+                    {' '}/ {gs.initialStackSize}
+                  </span>
+                </div>
+              </div>
+              <div className="candle-pillar-meta">
+                <span>Keys {keysHeld}/{gs.prisoners.length}</span>
+                {gs.config.bossDirge && <span>Omens {gs.omensRevealed}/2</span>}
+              </div>
+            </div>
+
+            <div className="candle-chamber" aria-label={`Candlelight remaining: ${gs.drawStackRemaining} of ${gs.initialStackSize}`}>
+              {/* Subtle vertical burn-scale ticks */}
+              <div className="candle-scale" aria-hidden="true">
+                <span>100%</span>
+                <span>50%</span>
+                <span>0%</span>
+              </div>
+
+              {/* Dynamic shrinking candle column standing on wrought-iron dish */}
+              <div className="candle-pillar-stage">
+                <div className="candle-pillar-track">
+                  <div
+                    className="candle-pillar-wax-wrap"
+                    style={{ height: `${stackPct}%` }}
+                  >
+                    {/* Flame / smoke floats right atop the melting wick */}
+                    <div className="candle-pillar-wick-area" aria-hidden="true">
+                      {!gs.finalFlickers && gs.drawStackRemaining > 0 ? (
+                        <>
+                          <div className="candle-pillar-halo" />
+                          <svg viewBox="0 0 28 38" className="candle-pillar-flame">
+                            <path d="M14,2 C22,14 23,26 14,34 C5,26 6,14 14,2 Z" fill="#e8a23e" />
+                            <path d="M14,12 C18.5,19 19,27 14,32 C9,27 9.5,19 14,12 Z" fill="#fff6dc" />
+                          </svg>
+                        </>
+                      ) : (
+                        <svg viewBox="0 0 28 38" className="candle-pillar-smoke">
+                          <path d="M14,34 Q9,24 15,17 Q20,10 13,3" fill="none" stroke="#9e968c" strokeWidth="2.2" strokeLinecap="round" opacity="0.65" />
+                          <circle cx="14" cy="34" r="3" fill="#d94c3d" />
+                        </svg>
+                      )}
+                      <div className="candle-pillar-wick" />
+                    </div>
+
+                    {gs.drawStackRemaining > 0 && (
+                      <div className="candle-pillar-wax">
+                        <div className="candle-wax-drip" />
+                        <div className="candle-wax-drip drip-2" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="candle-iron-dish" />
+              </div>
+
+              {/* Slim mirrored progress bar gauge */}
+              <div className="candle-bar-track" aria-hidden="true">
+                <div
+                  className={`candle-bar-fill ${gs.finalFlickers || stackPct <= 18 ? 'low' : ''}`}
+                  style={{ height: `${stackPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
         </aside>
 
         {/* CENTER STAGE: Action Banner + Board */}
@@ -606,7 +655,11 @@ export function GameTable({
               {drawnPreviewTile && (() => {
                 const dInfo = getTileTooltip(drawnPreviewTile);
                 return (
-                  <div className="drawn-tray has-inline-tooltip">
+                  <div
+                    className="drawn-tray has-inline-tooltip"
+                    onClick={() => canRotateNow && handleRotate()}
+                    title={canRotateNow ? 'Click to rotate tile (R)' : undefined}
+                  >
                     <div className="drawn-preview-box">
                       <TileSVG tile={drawnPreviewTile} rotOverride={previewRot} />
                     </div>
@@ -646,7 +699,7 @@ export function GameTable({
 
               {needsConfirmBtn && (
                 <button id="confirm-place-btn" className="btn btn-primary btn-sm" onClick={confirmSelectedPlacement}>
-                  Confirm
+                  Place (Space)
                 </button>
               )}
 
@@ -717,7 +770,6 @@ export function GameTable({
             hoverCell={hoverCell}
             onHoverCell={setHoverCell}
             onCellClick={handleCellClick}
-            onCellDoubleClick={handleCellDoubleClick}
             onPingCell={(r, c) => {
               soundEngine.playPing();
               onPingCell(r, c);

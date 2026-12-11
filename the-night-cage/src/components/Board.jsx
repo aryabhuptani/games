@@ -29,7 +29,6 @@ export function Board({
   hoverCell,
   onHoverCell,
   onCellClick,
-  onCellDoubleClick,
   onPingCell
 }) {
   const { boardSize, board, prisoners, illuminated, dangerCells, subphase, pending, legalActions } = gameState;
@@ -108,7 +107,7 @@ export function Board({
           if (ghost.type === 'keeper') ghost.facing = target.requiredExit;
           meta.ghostTile = ghost;
         }
-        meta.hint = isSel ? 'Confirm' : 'Place';
+        meta.hint = isSel ? 'Space' : 'Place';
       }
       return meta;
     }
@@ -290,11 +289,6 @@ export function Board({
                     onPingCell(r, c);
                   } else if (meta.interactive) {
                     onCellClick(r, c);
-                  }
-                }}
-                onDoubleClick={() => {
-                  if (!pingMode && meta.interactive) {
-                    onCellDoubleClick(r, c);
                   }
                 }}
                 onContextMenu={(e) => {
